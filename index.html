@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Familien-Board</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f7d6d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🏡%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#faf7f2;--card:#fff;--tx:#2b2a28;--mut:#7a766f;--bd:#e7e1d8;--ac:#2f7d6d;--acx:#fff;--hl:#eaf5f2;color-scheme:light light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1c1a;--card:#2a2926;--tx:#f1eee8;--mut:#a09b92;--bd:#3d3a35;--ac:#5cc2ae;--acx:#10231f;--hl:#25332f}}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:calc(14px + env(safe-area-inset-top,0px)) 14px 100px;max-width:640px}
+h1{font-size:22px;margin:4px 0 8px}
+h3{margin:0 0 6px;font-size:15px}h3 small{color:var(--mut);font-weight:400}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:10px}
+.today{border-color:var(--ac);background:var(--hl)}
+input,select,textarea{font:inherit;font-size:16px;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:9px 10px;width:100%;min-width:0}
+textarea{resize:vertical;min-height:70px}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:9px 12px}
+button.pri{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600;white-space:nowrap}
+.row{display:flex;gap:8px;margin-top:8px}
+.nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.it{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--bd)}
+.it:first-of-type{border-top:0}
+.g{flex:1;min-width:0;overflow-wrap:anywhere}
+.tm{color:var(--mut);font-size:13px;min-width:62px}
+.x{border:0;background:none;color:var(--mut);font-size:20px;padding:0 6px;line-height:1}
+.em{color:var(--mut);margin:0;font-size:14px}
+.pp{color:#fff;font-size:12px;border-radius:99px;padding:2px 9px;white-space:nowrap}
+.fam{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+.fam input{width:110px;padding:5px 10px;font-size:14px}
+.done .g{text-decoration:line-through;color:var(--mut)}
+.chk{width:20px;height:20px;accent-color:var(--ac);flex:none}
+.meal{display:flex;align-items:center;gap:8px;margin-top:6px}.meal b{min-width:28px;font-size:14px}
+.note{white-space:pre-wrap;overflow-wrap:anywhere}
+.cb{font-size:13px;padding:4px 10px;border-radius:99px;border:2px solid var(--c);background:none;color:var(--tx)}
+.cb.on{background:var(--c);color:#fff}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;flex:none}
+summary{cursor:pointer;font-weight:600;font-size:14px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+.tabs button{flex:1;border:0;background:none;font-size:12px;color:var(--mut);padding:4px 0}
+.tabs button span{display:block;font-size:20px}
+.tabs button.on{color:var(--ac);font-weight:600}
+</style></head><body>
+<h1>🏡 Familien-Board</h1>
+<div id="app"></div>
+<nav class="tabs" id="tabs"></nav>
+<script>
+const $=s=>document.querySelector(s);
+const COL=['#e76f51','#2a9d8f','#d9951f','#6a7fdb','#c05ba3','#4f9d4f'];
+const DN=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
+const GR=[['Wochenende','🌞'],['Mo-Fr','🗓'],['Rossmann','🧴']];
+const TABS=[['heute','🏡','Heute'],['woche','📅','Woche'],['todo','✅','To-dos'],['essen','🛒','Essen'],['notiz','📝','Notizen']];
+const sv=(k,x)=>{try{x?localStorage.setItem(k,x):localStorage.removeItem(k)}catch(e){}};
+const gv=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
+const P=new URLSearchParams(location.search);
+if(P.get('db'))sv('fbdb',P.get('db'));if(P.get('key'))sv('fbkey',P.get('key'));
+let DBU=gv('fbdb').replace(/\/+$/,'')||(P.get('db')||'').replace(/\/+$/,''),KEY=gv('fbkey')||P.get('key')||'',RT=gv('fbrt'),IDT='',EXP=0,lmsg='';
+let S={members:[{n:'Mama',c:0},{n:'Papa',c:1},{n:'Kind',c:2}],events:[],todos:[],meals:{},shop:[],notes:[]};
+let GCID=gv('gcid'),GT=gv('gt'),GEXP=+gv('gexp')||0,SEL=[],CALS=[],GE={},GL={},gerr='',calOpen=false;
+try{SEL=JSON.parse(gv('fbsel')||'[]')}catch(e){}
+let tab='heute',off=0,shG='Mo-Fr',err='',smsg='',wv=0,last='',pend=0,ok=false,net=true;
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const monday=(o,b)=>{const d=b?new Date(b+'T00:00'):new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7)+(b?0:o*7));return d};
+const fmt=d=>d.getDate()+'.'+(d.getMonth()+1)+'.';
+const pm=n=>{const m=S.members.find(x=>x.n===n);return n?`<span class="pp" style="background:${m?COL[m.c%6]:'#888'}">${esc(n)}</span>`:''};
+const opts=()=>'<option value="">Alle</option>'+S.members.map(m=>`<option>${esc(m.n)}</option>`).join('');
+const v=id=>($('#'+id)||{}).value||'';
+const busy=()=>{const a=document.activeElement;return !!(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.type!=='checkbox'&&a.value)};
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pend&&!busy()){pend=0;R()}},0));
+
+async function api(m,p,b){
+ const had=err;wv++;
+ try{const t=await tok();if(!t)throw 0;const r=await fetch(DBU+p+'.json?auth='+encodeURIComponent(t),{method:m,headers:{'Content-Type':'application/json'},body:b===undefined?undefined:JSON.stringify(b)});if(!r.ok)throw 0;err=''}
+ catch(e){err='Speichern fehlgeschlagen'}
+ wv++;if(err||had)R()}
+const put=(c,o)=>api('PUT','/'+c+'/'+o.id,o);
+async function tok(){
+ if(IDT&&Date.now()<EXP-60000)return IDT;
+ if(!RT)return '';
+ try{const r=await fetch('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(KEY),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(RT)});
+  const j=await r.json();if(!r.ok)throw j;IDT=j.id_token;EXP=Date.now()+j.expires_in*1000;RT=j.refresh_token;sv('fbrt',RT);return IDT}
+ catch(e){if(e&&e.error)logout();return ''}}
+function logout(){RT='';IDT='';sv('fbrt','');last='';ok=false;R()}
+async function login(){
+ const em=v('lE').trim(),pw=v('lP');if(!em||!pw)return;
+ try{const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(KEY),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em,password:pw,returnSecureToken:true})});
+  const j=await r.json();if(!r.ok)throw j;IDT=j.idToken;EXP=Date.now()+j.expiresIn*1000;RT=j.refreshToken;sv('fbrt',RT);lmsg='';last='';R();poll()}
+ catch(e){lmsg=e&&e.error?'E-Mail oder Passwort stimmt nicht.':'Keine Verbindung.';R()}}
+async function poll(){
+ if(!DBU||!RT||document.hidden)return;const w=wv;
+ try{const t=await tok();if(!t)return;const r=await fetch(DBU+'/.json?auth='+encodeURIComponent(t));
+  if(r.status===401||r.status===403){if(!err.startsWith('Kein')){err='Kein Zugriff: Regeln und E-Mail prüfen';R()}return}
+  if(!r.ok)throw 0;const d=(await r.json())||{};
+  if(w!==wv)return;
+  if(d.cfg&&d.cfg.gcid&&d.cfg.gcid!==GCID){GCID=d.cfg.gcid;sv('gcid',GCID);gload(()=>{})}
+  const re=!net||!ok||err.startsWith('Kein');if(err.startsWith('Kein'))err='';net=true;ok=true;
+  const j=JSON.stringify(d);if(j===last){if(re)R();return}last=j;
+  const L=(c,dsc)=>Object.values(d[c]||{}).sort((a,b)=>dsc?(b.ts||0)-(a.ts||0):(a.ts||0)-(b.ts||0));
+  S.events=L('events');S.todos=L('todos');S.shop=L('shop');S.notes=L('notes',1);
+  if(d.members)S.members=(Array.isArray(d.members)?d.members:Object.values(d.members)).filter(Boolean);
+  S.meals={};for(let i=0;i<7;i++)if(d.meals&&d.meals['d'+i])S.meals[i]=d.meals['d'+i];
+  busy()?pend=1:R()}
+ catch(e){if(net){net=false;R()}}}
+setInterval(poll,3000);document.addEventListener('visibilitychange',poll);
+
+function setupDb(){
+ const u=v('dbU').trim().replace(/\/+$/,''),k=v('kK').trim();
+ if(!/^https:\/\/.+/.test(u)||k.length<20){smsg='Bitte Datenbank-Adresse (https://…) und API-Schlüssel einfügen.';R();return}
+ DBU=u;KEY=k;smsg='';sv('fbdb',u);sv('fbkey',k);R()}
+function resetDb(){sv('fbdb','');sv('fbkey','');sv('fbrt','');DBU='';KEY='';RT='';IDT='';last='';ok=false;R()}
+function setup(){return `<div class="card"><h3>🔧 Einrichtung (einmalig pro Gerät)</h3><p class="em" style="margin-bottom:8px">Adresse der Realtime Database und Web-API-Schlüssel deines Firebase-Projekts:</p><input id="dbU" placeholder="https://…firebasedatabase.app"><div class="row"><input id="kK" placeholder="API-Schlüssel (AIza…)"></div><div class="row"><button class="pri" style="width:100%" onclick="setupDb()">Weiter</button></div>${smsg?`<p class="em" style="margin-top:8px;color:#d9534f">${esc(smsg)}</p>`:''}<p class="em" style="margin-top:10px">Tipp: Hänge an den Link ?db=ADRESSE&amp;key=SCHLÜSSEL an, dann ist ein neues Gerät sofort eingerichtet.</p></div>`}
+function loginView(){return `<div class="card"><h3>🔒 Anmelden</h3><input id="lE" type="email" placeholder="E-Mail" autocomplete="username"><div class="row"><input id="lP" type="password" placeholder="Passwort" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()"></div><div class="row"><button class="pri" style="width:100%" onclick="login()">Anmelden</button></div>${lmsg?`<p class="em" style="margin-top:8px;color:#d9534f">${esc(lmsg)}</p>`:''}<p class="em" style="margin-top:10px"><button class="x" style="font-size:14px" onclick="resetDb()">⚙ Einrichtung ändern</button></p></div>`}
+
+function gload(cb){if(window.google&&google.accounts&&google.accounts.oauth2)return cb();if(window.__gl)return setTimeout(()=>gload(cb),300);window.__gl=1;const e=document.createElement('script');e.src='https://accounts.google.com/gsi/client';e.onload=()=>{window.__gl=0;cb()};e.onerror=()=>{window.__gl=0;gerr='Google-Anmeldung konnte nicht geladen werden';R()};document.head.appendChild(e)}
+function setGcid(){const c=v('gC').trim();if(!/\.apps\.googleusercontent\.com$/.test(c))return;GCID=c;sv('gcid',c);api('PUT','/cfg/gcid',c);gload(()=>{});R()}
+function gconnect(){if(!GCID)return;gload(()=>{const c=google.accounts.oauth2.initTokenClient({client_id:GCID,scope:'https://www.googleapis.com/auth/calendar.readonly',
+ callback:r=>{if(r.error){gerr='Anmeldung nicht möglich ('+r.error+')';R();return}GT=r.access_token;GEXP=Date.now()+(r.expires_in-60)*1000;sv('gt',GT);sv('gexp',String(GEXP));gerr='';GL={};loadCals()},
+ error_callback:()=>{gerr='Anmeldung abgebrochen';R()}});c.requestAccessToken()})}
+async function gapi(p){const r=await fetch('https://www.googleapis.com/calendar/v3'+p,{headers:{Authorization:'Bearer '+GT}});
+ if(r.status===401||r.status===403){gerr=r.status===401?'Verbindung abgelaufen, bitte neu verbinden.':'Zugriff verweigert. Ist die Adresse als Testnutzer eingetragen?';GT='';sv('gt','');R();throw 0}
+ if(!r.ok)throw 0;return r.json()}
+function loadCals(){gapi('/users/me/calendarList?maxResults=250').then(j=>{CALS=(j.items||[]).map(c=>({id:c.id,summary:c.summaryOverride||c.summary,color:c.backgroundColor}));R()}).catch(()=>{})}
+function tc(id){SEL=SEL.includes(id)?SEL.filter(x=>x!==id):[...SEL,id];sv('fbsel',JSON.stringify(SEL));R()}
+function ensureG(){
+ if(!GT||Date.now()>=GEXP||!SEL.length||(tab!=='heute'&&tab!=='woche'))return;
+ const mon=monday(tab==='woche'?off:0),w=iso(mon),b=new Date(mon);b.setDate(b.getDate()+7);
+ SEL.forEach(id=>{const key=w+'|'+id;if(GL[key])return;GL[key]=1;
+  gapi('/calendars/'+encodeURIComponent(id)+'/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin='+encodeURIComponent(mon.toISOString())+'&timeMax='+encodeURIComponent(b.toISOString())).then(j=>{GE[key]=j.items||[];R()}).catch(()=>{delete GL[key]})})}
+function del(l,id){S[l]=S[l].filter(x=>x.id!==id);api('DELETE','/'+l+'/'+id);R()}
+function tog(l,id){const x=S[l].find(x=>x.id===id);if(x){x.d2=!x.d2;api('PATCH','/'+l+'/'+id,{d2:x.d2})}R()}
+function addM(){const n=v('mN').trim();if(!n)return;S.members.push({n,c:S.members.length%6});api('PUT','/members',S.members);R()}
+function delM(n){S.members=S.members.filter(m=>m.n!==n);api('PUT','/members',S.members);R()}
+function addE(){const x=v('eT').trim(),d=v('eD');if(!x||!d)return;const o={id:uid(),x,d,t:v('eH'),p:v('eP'),ts:Date.now()};S.events.push(o);put('events',o);off=Math.round((monday(0,d)-monday(0))/6048e5);R()}
+function addT(){const x=v('tT').trim();if(!x)return;const o={id:uid(),x,p:v('tP'),d2:false,ts:Date.now()};S.todos.push(o);put('todos',o);R()}
+function addS(){const x=v('sT').trim();if(!x)return;const o={id:uid(),x,g:v('sG')||'Mo-Fr',d2:false,ts:Date.now()};S.shop.push(o);put('shop',o);R()}
+function clrS(){S.shop.filter(x=>x.d2).forEach(x=>api('DELETE','/shop/'+x.id));S.shop=S.shop.filter(x=>!x.d2);R()}
+function addN(){const x=v('nT').trim();if(!x)return;const o={id:uid(),x,ts:Date.now()};S.notes.unshift(o);put('notes',o);R()}
+function setMeal(i,x){S.meals[i]=x;x?api('PUT','/meals/d'+i,x):api('DELETE','/meals/d'+i)}
+
+const evRow=(e,del)=>`<div class="it"><span class="tm">${e.t||'ganztags'}</span><span class="g">${esc(e.x)}</span>${pm(e.p)}${del?`<button class="x" onclick="del('events','${e.id}')">×</button>`:''}</div>`;
+const dayEv=k=>S.events.filter(e=>e.d===k).sort((a,b)=>(a.t||'').localeCompare(b.t||''));
+const cc=id=>(CALS.find(c=>c.id===id)||{}).color||'#4285f4';
+function gEv(k){const w0=iso(monday(0,k)),o=[];
+ SEL.forEach(id=>(GE[w0+'|'+id]||[]).forEach(e=>{const a=e.start||{},z=e.end||{};let t=null;
+  if(a.date){if(z.date?(k>=a.date&&k<z.date):k===a.date)t=''}
+  else if(a.dateTime){const d=new Date(a.dateTime);if(iso(d)===k)t=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+  if(t!==null)o.push({t,x:e.summary||'(ohne Titel)',id})}));return o}
+function dayHtml(k,del){
+ const a=dayEv(k).map(e=>({t:e.t||'',h:evRow(e,del)})).concat(gEv(k).map(e=>({t:e.t,h:`<div class="it"><span class="tm">${e.t||'ganztags'}</span><span class="g"><span class="dot" style="background:${cc(e.id)}"></span>${esc(e.x)}</span></div>`})));
+ return a.sort((x,y)=>x.t.localeCompare(y.t)).map(e=>e.h).join('')}
+function calBar(){
+ if(!GCID)return `<details class="card" ${calOpen?'open':''} ontoggle="calOpen=this.open"><summary>📆 Google Kalender einrichten</summary><p class="em" style="margin:8px 0">OAuth-Client-ID aus der Google Cloud Console einfügen (einmalig, gilt für euch beide):</p><input id="gC" placeholder="….apps.googleusercontent.com"><div class="row"><button class="pri" style="width:100%" onclick="setGcid()">Speichern</button></div></details>`;
+ if(!(GT&&Date.now()<GEXP))return `<div class="card"><button class="pri" style="width:100%" onclick="gconnect()">📆 Mit Google-Kalender verbinden</button>${gerr?`<p class="em" style="margin-top:8px">${esc(gerr)}</p>`:''}</div>`;
+ return `<details class="card" ${calOpen?'open':''} ontoggle="calOpen=this.open"><summary>📆 Google Kalender (${SEL.length} aktiv)</summary><div class="fam" style="margin:10px 0 0">${CALS.map(c=>`<button class="cb${SEL.includes(c.id)?' on':''}" style="--c:${c.color||'#4285f4'}" data-id="${esc(c.id)}" onclick="tc(this.dataset.id)">${esc(c.summary)}</button>`).join('')||'<span class="em">Lade …</span>'}</div></details>`}
+function heute(){
+ const n=new Date(),wd=(n.getDay()+6)%7,tm=new Date(n);tm.setDate(tm.getDate()+1);
+ const ev=dayHtml(iso(n)),ev2=wd<6?dayHtml(iso(tm)):'',o=S.todos.filter(t=>!t.d2),sh=S.shop.filter(x=>!x.d2);
+ return calBar()+`<div class="card today"><h3 style="font-size:18px">${n.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</h3>${ev||'<p class="em">Heute keine Termine 🎈</p>'}</div>
+ <div class="card"><h3>🍽 Abendessen</h3><p class="em" style="color:var(--tx)">${esc(S.meals[wd]||'Noch nicht geplant')}</p></div>
+ <div class="card"><h3>✅ Offene To-dos (${o.length})</h3>${o.slice(0,5).map(t=>`<div class="it"><input type="checkbox" class="chk" onchange="tog('todos','${t.id}')"><span class="g">${esc(t.x)}</span>${pm(t.p)}</div>`).join('')||'<p class="em">Alles erledigt 🎉</p>'}${o.length>5?`<p class="em">+ ${o.length-5} weitere</p>`:''}</div>
+ <div class="card"><h3>🛒 Einkauf (${sh.length})</h3><p class="em" style="color:var(--tx)">${sh.slice(0,8).map(x=>esc(x.x)).join(' · ')||'Liste ist leer'}${sh.length>8?' …':''}</p></div>`+(ev2?`<div class="card"><h3>Morgen <small>${DN[wd+1]}</small></h3>${ev2}</div>`:'')}
+function woche(){
+ const mon=monday(off),days=[...Array(7)].map((_,i)=>{const d=new Date(mon);d.setDate(d.getDate()+i);return d}),td=iso(new Date());
+ let h=`<div class="nav"><button onclick="off--;R()">‹</button><b>${fmt(days[0])} – ${fmt(days[6])}</b><button onclick="off++;R()">›</button></div>
+ ${calBar()}<div class="card"><input id="eT" placeholder="Neuer Termin …"><div class="row"><input id="eD" type="date" value="${td}"><input id="eH" type="time"></div><div class="row"><select id="eP">${opts()}</select><button class="pri" onclick="addE()">Hinzufügen</button></div></div>`;
+ days.forEach((d,i)=>{const k=iso(d),ev=dayHtml(k,1);h+=`<div class="card${k===td?' today':''}"><h3>${DN[i]} <small>${fmt(d)}</small></h3>${ev||'<p class="em">Nichts geplant</p>'}</div>`});
+ return h}
+function todo(){
+ const row=t=>`<div class="it${t.d2?' done':''}"><input type="checkbox" class="chk" ${t.d2?'checked':''} onchange="tog('todos','${t.id}')"><span class="g">${esc(t.x)}</span>${pm(t.p)}<button class="x" onclick="del('todos','${t.id}')">×</button></div>`;
+ const o=S.todos.filter(t=>!t.d2),d=S.todos.filter(t=>t.d2);
+ return `<div class="card"><input id="tT" placeholder="Neue Aufgabe …"><div class="row"><select id="tP">${opts()}</select><button class="pri" onclick="addT()">Hinzufügen</button></div></div>
+ <div class="card"><h3>Offen (${o.length})</h3>${o.map(row).join('')||'<p class="em">Alles erledigt 🎉</p>'}</div>`+(d.length?`<div class="card"><h3>Erledigt</h3>${d.map(row).join('')}</div>`:'')}
+function essen(){
+ const row=s=>`<div class="it${s.d2?' done':''}"><input type="checkbox" class="chk" ${s.d2?'checked':''} onchange="tog('shop','${s.id}')"><span class="g">${esc(s.x)}</span><button class="x" onclick="del('shop','${s.id}')">×</button></div>`;
+ return `<div class="card"><h3>Essensplan</h3>${DN.map((n,i)=>`<div class="meal"><b>${n.slice(0,2)}</b><input value="${esc(S.meals[i]||'')}" placeholder="Was gibt’s?" onchange="setMeal(${i},this.value)"></div>`).join('')}</div>
+ <div class="card"><h3>Einkaufsliste</h3><div class="row" style="margin-top:0"><input id="sT" placeholder="Artikel …" onkeydown="if(event.key==='Enter')addS()"><button class="pri" onclick="addS()">+</button></div><div class="row"><select id="sG" onchange="shG=this.value">${GR.map(g=>`<option${g[0]===shG?' selected':''}>${g[0]}</option>`).join('')}</select></div>
+ ${GR.map(g=>{const it=S.shop.filter(x=>(x.g||'Mo-Fr')===g[0]);return `<h3 style="margin:14px 0 2px">${g[1]} ${g[0]} <small>(${it.filter(x=>!x.d2).length})</small></h3>`+(it.map(row).join('')||'<p class="em">Leer</p>')}).join('')}${S.shop.some(s=>s.d2)?'<div class="row"><button onclick="clrS()">Erledigte löschen</button></div>':''}</div>`}
+function notiz(){
+ return `<div class="card"><textarea id="nT" placeholder="Wichtige Info, WLAN, Arzt, Schule …"></textarea><div class="row"><button class="pri" style="width:100%" onclick="addN()">Notiz speichern</button></div></div>`+
+ (S.notes.map(n=>`<div class="card"><div class="it" style="border:0;align-items:flex-start"><span class="g note">${esc(n.x)}</span><button class="x" onclick="del('notes','${n.id}')">×</button></div></div>`).join('')||'<p class="em">Noch keine Notizen</p>')}
+function R(){
+ if(!DBU||!KEY){$('#app').innerHTML=setup();$('#tabs').innerHTML='';return}
+ if(!RT){$('#app').innerHTML=loginView();$('#tabs').innerHTML='';return}
+ const st=!net?'⚠ Keine Verbindung':ok?'👥 Gemeinsam gespeichert':'Verbinde …';
+ const fam=`<div class="fam">${S.members.map(m=>`<span class="pp" style="background:${COL[m.c%6]}">${esc(m.n)} <span onclick="delM(this.dataset.n)" data-n="${esc(m.n)}" style="cursor:pointer;opacity:.8">×</span></span>`).join('')}<input id="mN" placeholder="+ Person" onkeydown="if(event.key==='Enter')addM()"></div>`;
+ $('#app').innerHTML=`<p class="em" style="margin:0 0 10px">${st}${err?' · '+esc(err):''} <button class="x" style="font-size:14px" title="Datenbank ändern" onclick="resetDb()">⚙</button> <button class="x" style="font-size:13px" onclick="logout()">Abmelden</button></p>`+fam+({heute,woche,todo,essen,notiz}[tab])();
+ $('#tabs').innerHTML=TABS.map(t=>`<button class="${t[0]===tab?'on':''}" onclick="tab='${t[0]}';R();scrollTo(0,0)"><span>${t[1]}</span>${t[2]}</button>`).join('');ensureG()}
+R();poll();if(GCID)gload(()=>{});if(GT&&Date.now()<GEXP)loadCals();setInterval(()=>{GL={};ensureG()},120000);
+</script></body></html>
